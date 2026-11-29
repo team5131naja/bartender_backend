@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense, useEffect, useState } from "react";
+import { Suspense, useEffect, useRef, useState } from "react";
 import { QRCodeSVG } from "qrcode.react";
 import { useSearchParams } from "next/navigation";
 import { useRouter } from "next/navigation";
@@ -84,6 +84,16 @@ function PaymentPageContent() {
     fetchPrice();
   }, []);
 
+  const timeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (timeoutRef.current) {
+        clearTimeout(timeoutRef.current);
+      }
+    };
+  }, []);
+
   function handleConfirmPayment() {
     if (isSubmitting) return;
 
@@ -94,7 +104,19 @@ function PaymentPageContent() {
     localStorage.removeItem("orderUuid");
     sessionStorage.removeItem("checkoutOrderUuid");
     sessionStorage.removeItem("tea_order");
-    router.push("/cha-chak");
+
+    timeoutRef.current = setTimeout(() => {
+      router.push("/cha-chak");
+    }, 3000);
+  }
+
+  if (isSubmitting) {
+    return (
+      <main className="flex min-h-screen items-center justify-center p-6">
+        <p className="text-rose-600">สั่งชาชักเรียบร้อยแล้ว</p>
+        <p className="text-rose-600">สามารถสั่งออเดอร์ใหม่ได้ใน 3 วินาที</p>
+      </main>
+    );
   }
 
   if (error) {
