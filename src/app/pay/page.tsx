@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import { QRCodeSVG } from "qrcode.react";
 import { useSearchParams } from "next/navigation";
 import { useRouter } from "next/navigation";
@@ -24,11 +24,26 @@ const SWEET_LABELS: Record<string, string> = {
 };
 
 export default function PaymentPage() {
+  return (
+    <Suspense
+      fallback={
+        <main className="flex min-h-screen items-center justify-center p-6">
+          <p className="text-zinc-500">Loading order...</p>
+        </main>
+      }
+    >
+      <PaymentPageContent />
+    </Suspense>
+  );
+}
+
+function PaymentPageContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const [draft, setDraft] = useState<any | null>(null);
   const [priceData, setPriceData] = useState<PriceResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
   const type = searchParams.get("type");
 
@@ -68,6 +83,19 @@ export default function PaymentPage() {
 
     fetchPrice();
   }, []);
+
+  function handleConfirmPayment() {
+    if (isSubmitting) return;
+
+    setIsSubmitting(true);
+
+    // The order stays in "waiting_payment". Staff confirms the money on the
+    // dashboard; the customer is free to place the next order right away.
+    localStorage.removeItem("orderUuid");
+    sessionStorage.removeItem("checkoutOrderUuid");
+    sessionStorage.removeItem("tea_order");
+    router.push("/cha-chak");
+  }
 
   if (error) {
     return (
@@ -127,12 +155,11 @@ export default function PaymentPage() {
           </button>
 
           <button
-            className="bg-[#b2bb1e] text-white drop-shadow-sm rounded-full font-medium px-10 py-4 text-3xl max-w-md transition-all duration-150 ease-out hover:-translate-y-1 hover:drop-shadow-md active:translate-y-0 active:scale-[0.97] active:bg-black/70 active:drop-shadow-xs"
-            onClick={() => {
-              router.push("/cha-chak");
-            }}
+            className="bg-[#b2bb1e] text-white drop-shadow-sm rounded-full font-medium px-10 py-4 text-3xl max-w-md transition-all duration-150 ease-out hover:-translate-y-1 hover:drop-shadow-md active:translate-y-0 active:scale-[0.97] active:bg-black/70 active:drop-shadow-xs disabled:cursor-not-allowed disabled:opacity-50"
+            onClick={handleConfirmPayment}
+            disabled={isSubmitting}
           >
-            ยืนยันการชำระเงิน
+            {isSubmitting ? "กำลังยืนยัน..." : "ยืนยันการชำระเงิน"}
           </button>
         </div>
       </main>
@@ -164,12 +191,11 @@ export default function PaymentPage() {
           </button>
 
           <button
-            className="bg-[#b2bb1e] text-white drop-shadow-sm rounded-full font-medium px-10 py-4 text-3xl max-w-md transition-all duration-150 ease-out hover:-translate-y-1 hover:drop-shadow-md active:translate-y-0 active:scale-[0.97] active:bg-black/70 active:drop-shadow-xs"
-            onClick={() => {
-              router.push("/cha-chak");
-            }}
+            className="bg-[#b2bb1e] text-white drop-shadow-sm rounded-full font-medium px-10 py-4 text-3xl max-w-md transition-all duration-150 ease-out hover:-translate-y-1 hover:drop-shadow-md active:translate-y-0 active:scale-[0.97] active:bg-black/70 active:drop-shadow-xs disabled:cursor-not-allowed disabled:opacity-50"
+            onClick={handleConfirmPayment}
+            disabled={isSubmitting}
           >
-            ยืนยันการชำระเงิน
+            {isSubmitting ? "กำลังยืนยัน..." : "ยืนยันการชำระเงิน"}
           </button>
         </div>
       </main>

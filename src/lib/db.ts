@@ -164,10 +164,10 @@ export async function dbRun(
 ): Promise<{ changes: number; lastInsertRowid: number }> {
   const database = await initDb();
   database.run(sql, params);
+  // Read the mutation counters before exporting; export() can reset them.
+  const changes = database.getRowsModified();
+  const lastInsertRowid = database.exec("SELECT last_insert_rowid()")[0]
+    ?.values[0]?.[0] as number;
   saveDb();
-  return {
-    changes: database.getRowsModified(),
-    lastInsertRowid: database.exec("SELECT last_insert_rowid()")[0]
-      ?.values[0]?.[0] as number,
-  };
+  return { changes, lastInsertRowid };
 }

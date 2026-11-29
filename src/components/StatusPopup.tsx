@@ -2,7 +2,14 @@
 
 import Popup from "./Popup";
 
-type OrderStatus = "created" | "pending" | "preparing" | "completed" | "cancelled";
+type OrderStatus =
+  | "created"
+  | "waiting_payment"
+  | "paid"
+  | "pending"
+  | "preparing"
+  | "completed"
+  | "cancelled";
 
 interface StatusPopupProps {
   open: boolean;
@@ -19,6 +26,16 @@ const STATUS_CONFIG: Record<
     icon: "📝",
     title: "Order Created",
     bgClass: "bg-zinc-100 dark:bg-zinc-800",
+  },
+  waiting_payment: {
+    icon: "💳",
+    title: "รอจ่ายเงิน",
+    bgClass: "bg-orange-100 dark:bg-orange-900/30",
+  },
+  paid: {
+    icon: "✓",
+    title: "จ่ายเงินแล้ว",
+    bgClass: "bg-green-100 dark:bg-green-900/30",
   },
   pending: {
     icon: "⏳",

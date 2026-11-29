@@ -106,6 +106,77 @@ test("unknown and cancelled orders never reach the robot", async () => {
   assert.equal(h.sent.length, 0);
 });
 
+test("a category-scoped dashboard cannot dispatch orders from another menu category", async () => {
+  const h = ordersHarness([
+    { uuid: "tea", status: "pending", menu_name: "ชาชัก", menu_category: "cha_chak" },
+    { uuid: "cocktail", status: "pending", menu_name: "Cosmopolitan", menu_category: "cocktail" },
+  ]);
+  assert.equal((await h.handlers.POST(request("POST", {
+    menus: [{ uuid: "cocktail" }], category: "cha_chak",
+  }))).status, 409);
+  assert.equal((await h.handlers.POST(request("POST", {
+    menus: [{ uuid: "tea" }], category: "cha_chak",
+  }))).status, 200);
+  assert.deepEqual(h.sent, ["ชาชัก"]);
+});
+
+test("paid orders are dispatched while unpaid orders stay off the robot", async () => {
+  const h = ordersHarness([
+    { uuid: "unpaid", status: "waiting_payment", menu_name: "ชาชัก", menu_category: "cha_chak" },
+    { uuid: "paid", status: "paid", menu_name: "ชาชัก", menu_category: "cha_chak" },
+  ]);
+  assert.equal((await h.handlers.POST(request("POST", {
+    menus: [{ uuid: "unpaid" }],
+  }))).status, 409);
+  assert.equal((await h.handlers.POST(request("POST", {
+    menus: [{ uuid: "paid" }],
+  }))).status, 200);
+  assert.deepEqual(h.sent, ["ชาชัก"]);
+});
+
+test("checkout creates an order in the waiting-payment state", async () => {
+  let orderInsert = null;
+  const db = {
+    dbGet: async () => ({ id: 12 }),
+    dbRun: async (sql, params) => {
+      if (sql.startsWith("INSERT INTO orders")) orderInsert = params;
+      return { changes: 1, lastInsertRowid: 1 };
+    },
+  };
+  const checkout = loadSource("src/app/api/orders/checkout/route.ts", {
+    "@/lib/db": db,
+  });
+  const response = await checkout.POST(request("POST", {
+    menuId: 12, customerName: "Test", description: "ชาชัก",
+  }));
+  assert.equal(response.status, 200);
+  const body = await response.json();
+  assert.equal(body.data.status, "waiting_payment");
+  assert.equal(orderInsert[3], "waiting_payment");
+});
+
+test("payment confirmation moves an unpaid order to paid once", async () => {
+  const orders = new Map([["a", { uuid: "a", status: "waiting_payment" }]]);
+  const db = {
+    dbGet: async (_sql, params) => orders.get(params[0]) ?? null,
+    dbRun: async (_sql, [status, uuid, expected]) => {
+      const order = orders.get(uuid);
+      if (!order || order.status !== expected) return { changes: 0 };
+      order.status = status;
+      return { changes: 1 };
+    },
+  };
+  const pay = loadSource("src/app/api/orders/pay/route.ts", {
+    "@/lib/db": db,
+    "@/lib/auth": auth,
+  });
+  const body = { orderUuid: "a" };
+  assert.equal((await pay.POST(request("POST", body, false))).status, 401);
+  assert.equal((await pay.POST(request("POST", body))).status, 200);
+  assert.equal(orders.get("a").status, "paid");
+  assert.equal((await pay.POST(request("POST", body))).status, 200);
+});
+
 test("retrying a partially failed batch does not resend its successful orders", async () => {
   let failed = false;
   const h = ordersHarness([
@@ -116,6 +187,33 @@ test("retrying a partially failed batch does not resend its successful orders", 
   assert.equal((await h.handlers.POST(request("POST", body))).status, 503);
   assert.equal((await h.handlers.POST(request("POST", body))).status, 200);
   assert.deepEqual(h.sent, ["A", "B", "B"]);
+});
+
+test("database writes report their mutation counts before export", async () => {
+  const memoryFs = {
+    existsSync: () => false,
+    readFileSync: (filename) => {
+      assert.match(filename, /sql-wasm\.wasm$/);
+      return fs.readFileSync(filename);
+    },
+    writeFileSync: () => {},
+  };
+  const db = loadSource("src/lib/db.ts", { fs: memoryFs });
+  const inserted = await db.dbRun(
+    "INSERT INTO customers (uuid, name) VALUES (?, ?)",
+    ["counted", "Counted"],
+  );
+  assert.equal(inserted.changes, 1);
+  const updated = await db.dbRun(
+    "UPDATE customers SET name = ? WHERE uuid = ?",
+    ["Updated", "counted"],
+  );
+  assert.equal(updated.changes, 1);
+  const missing = await db.dbRun(
+    "UPDATE customers SET name = ? WHERE uuid = ?",
+    ["Updated", "missing"],
+  );
+  assert.equal(missing.changes, 0);
 });
 
 test("concurrent first database writes survive initialization and persistence", async () => {

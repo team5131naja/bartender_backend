@@ -10,6 +10,7 @@ export async function GET(request: Request) {
     const url = new URL(request.url);
     const uuid = url.searchParams.get("uuid");
     const status = url.searchParams.get("status");
+    const category = url.searchParams.get("category");
 
     // Single order by uuid (for home page status check)
     if (uuid) {
@@ -34,21 +35,39 @@ export async function GET(request: Request) {
       return NextResponse.json({ success: false, message: "Unauthorized" }, { status: 401 });
     }
 
-    // Orders by status (for dashboard)
+    // Orders by status (for dashboard). "active" groups every order still
+    // waiting for staff: unpaid, paid, and legacy pending orders.
     if (status) {
+      const params: string[] = [];
+      let statusFilter = "orders.status = ?";
+      if (status === "active") {
+        statusFilter =
+          "orders.status IN ('waiting_payment', 'pending', 'paid')";
+      } else {
+        params.push(status);
+      }
+      if (category) {
+        statusFilter += " AND menus.category = ?";
+        params.push(category);
+      }
+
       const orders = await dbAll(
         `SELECT orders.*, customers.name AS customer_name 
      FROM orders 
      JOIN customers ON orders.customer_id = customers.uuid 
-     WHERE orders.status = ?`,
-        [status],
+     JOIN menus ON orders.menu_id = menus.id
+     WHERE ${statusFilter}`,
+        params,
       );
       return NextResponse.json(orders);
     }
 
     // All orders with menu_id (for dashboard)
     const orders = await dbAll(
-      "SELECT * FROM orders WHERE menu_id IS NOT NULL",
+      `SELECT orders.* FROM orders
+       JOIN menus ON orders.menu_id = menus.id
+       WHERE orders.menu_id IS NOT NULL${category ? " AND menus.category = ?" : ""}`,
+      category ? [category] : [],
     );
     return NextResponse.json(orders);
   } catch (error) {
@@ -64,6 +83,8 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
   try {
     const body = await request.json();
+    const category =
+      typeof body.category === "string" && body.category ? body.category : null;
 
     // Dashboard: accept selected orders → set status to "preparing"
     if (body.menus && Array.isArray(body.menus)) {
@@ -78,20 +99,31 @@ export async function POST(request: Request) {
       for (const uuid of uuids) {
         // Only trusted menu data is sent to the robot. Claim the order before I/O.
         const order = await dbGet(
-          `SELECT orders.status, menus.name AS menu_name FROM orders
+          `SELECT orders.status, menus.name AS menu_name, menus.category AS menu_category
+           FROM orders
            JOIN menus ON orders.menu_id = menus.id WHERE orders.uuid = ?`, [uuid],
         );
         if (!order) {
           return NextResponse.json({ success: false, message: "Order not found" }, { status: 404 });
         }
+        // A category-scoped dashboard may only dispatch its own orders.
+        if (category && order.menu_category !== category) {
+          return NextResponse.json(
+            { success: false, message: "Order does not belong to this dashboard" },
+            { status: 409 },
+          );
+        }
         // A retry of a partly completed batch must not dispatch previous jobs again.
         if (order.status === "preparing" || order.status === "completed") continue;
-        if (order.status !== "pending") {
-          return NextResponse.json({ success: false, message: "Order is not pending" }, { status: 409 });
+        // "paid" is the normal ready-to-make state; "pending" is kept for the
+        // older cocktail flow. Unpaid orders must never reach the robot.
+        if (order.status !== "paid" && order.status !== "pending") {
+          return NextResponse.json({ success: false, message: "Order is not ready for the robot" }, { status: 409 });
         }
+        const readyStatus = order.status;
         const claimed = await dbRun(
           "UPDATE orders SET status = ? WHERE uuid = ? AND status = ?",
-          ["preparing", uuid, "pending"],
+          ["preparing", uuid, readyStatus],
         );
         if (claimed.changes !== 1) continue;
         let delivered = false;
@@ -99,7 +131,7 @@ export async function POST(request: Request) {
           delivered = await sendOrder(order.menu_name, 1);
         } finally {
           if (!delivered) {
-            await dbRun("UPDATE orders SET status = ? WHERE uuid = ? AND status = ?", ["pending", uuid, "preparing"]);
+            await dbRun("UPDATE orders SET status = ? WHERE uuid = ? AND status = ?", [readyStatus, uuid, "preparing"]);
           }
         }
         if (!delivered) {

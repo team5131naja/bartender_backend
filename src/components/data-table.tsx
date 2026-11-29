@@ -106,6 +106,7 @@ import {
   CheckIcon,
   RobotArmIcon,
   Trash2Icon,
+  ClockIcon,
 } from "lucide-react";
 import { getMenuNameById } from "@/lib/utils";
 
@@ -142,11 +143,24 @@ export type count_data_schema = z.infer<typeof count_data_schema>;
 
 export const count_data_schema = z.object({
   created: z.number(),
+  waiting_payment: z.number(),
   pending: z.number(),
+  paid: z.number(),
+  active: z.number(),
   preparing: z.number(),
   cancelled: z.number(),
   completed: z.number(),
 });
+
+const STATUS_LABELS: Record<string, string> = {
+  created: "สร้างแล้ว",
+  waiting_payment: "รอจ่ายเงิน",
+  pending: "รอรับออเดอร์",
+  paid: "จ่ายเงินแล้ว",
+  preparing: "กำลังทำ",
+  completed: "เสร็จ",
+  cancelled: "ยกเลิก",
+};
 
 // Create a separate component for the drag handle
 function DragHandle({ id }: { id: number }) {
@@ -166,6 +180,166 @@ function DragHandle({ id }: { id: number }) {
     </Button>
   );
 }
+type OrderRow = z.infer<typeof schema>;
+
+// Every staff action is a single visible button so the dashboard works with one
+// tap, without opening a menu.
+function OrderActions({
+  order,
+  refresh,
+}: {
+  order: OrderRow;
+  refresh?: () => void;
+}) {
+  const [busy, setBusy] = React.useState<string | null>(null);
+
+  async function run(
+    key: string,
+    loadingMessage: string,
+    successMessage: string,
+    request: () => Promise<Response>,
+  ) {
+    if (busy) return;
+    setBusy(key);
+    toast.loading(loadingMessage, { id: "order-action" });
+    try {
+      const res = await request();
+      const data = await res.json();
+      if (res.ok && data.success) {
+        toast.success(successMessage, { id: "order-action" });
+        refresh?.();
+      } else {
+        toast.error(data.message || "ทำรายการไม่สำเร็จ", {
+          id: "order-action",
+        });
+      }
+    } catch {
+      toast.error("เชื่อมต่อเซิร์ฟเวอร์ไม่ได้", { id: "order-action" });
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  function sendToDobot() {
+    return run(
+      "dobot",
+      "กำลังส่งออเดอร์เข้า DOBOT...",
+      "ส่งออเดอร์เข้า DOBOT แล้ว",
+      () =>
+        fetch("/api/orders", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ menus: [order] }),
+        }),
+    );
+  }
+
+  function confirmPayment() {
+    return run(
+      "pay",
+      "กำลังยืนยันการจ่ายเงิน...",
+      "ยืนยันการจ่ายเงินแล้ว",
+      () =>
+        fetch("/api/orders/pay", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ orderUuid: order.uuid }),
+        }),
+    );
+  }
+
+  function cancelOrder() {
+    return run(
+      "cancel",
+      "กำลังยกเลิกออเดอร์...",
+      "ยกเลิกออเดอร์แล้ว",
+      () =>
+        fetch("/api/orders/cancel", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ orderUuid: order.uuid }),
+        }),
+    );
+  }
+
+  function completeOrder() {
+    return run(
+      "complete",
+      "กำลังปิดออเดอร์...",
+      "ออเดอร์เสร็จแล้ว",
+      () =>
+        fetch("/api/orders/complete", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ orderUuid: order.uuid }),
+        }),
+    );
+  }
+
+  async function deleteOrder() {
+    if (
+      !confirm(
+        `ต้องการลบออเดอร์ของ "${order.customer_name || "ลูกค้า"}" ใช่หรือไม่?`,
+      )
+    )
+      return;
+    await run("delete", "กำลังลบออเดอร์...", "ลบออเดอร์แล้ว", () =>
+      fetch(`/api/orders?uuid=${encodeURIComponent(order.uuid)}`, {
+        method: "DELETE",
+      }),
+    );
+  }
+
+  const disabled = busy !== null;
+
+  return (
+    <div className="flex items-center justify-end gap-1.5">
+      {order.status === "waiting_payment" && (
+        <Button size="sm" onClick={confirmPayment} disabled={disabled}>
+          <CheckIcon className="size-4" />
+          ยืนยันว่าจ่ายแล้ว
+        </Button>
+      )}
+
+      {(order.status === "pending" || order.status === "paid") && (
+        <Button size="sm" onClick={sendToDobot} disabled={disabled}>
+          <RobotArmIcon className="size-4" />
+          ส่งเข้า DOBOT
+        </Button>
+      )}
+
+      {order.status === "preparing" && (
+        <Button size="sm" onClick={completeOrder} disabled={disabled}>
+          <CircleCheckIcon className="size-4" />
+          เสร็จแล้ว
+        </Button>
+      )}
+
+      {(order.status === "pending" || order.status === "waiting_payment") && (
+        <Button
+          size="sm"
+          variant="outline"
+          onClick={cancelOrder}
+          disabled={disabled}
+        >
+          ยกเลิก
+        </Button>
+      )}
+
+      <Button
+        size="icon"
+        variant="ghost"
+        className="size-8 text-muted-foreground"
+        onClick={deleteOrder}
+        disabled={disabled}
+        aria-label="ลบออเดอร์"
+      >
+        <Trash2Icon className="size-4" />
+      </Button>
+    </div>
+  );
+}
+
 const columns = columnHelper.columns([
   columnHelper.display({
     id: "drag",
@@ -195,7 +369,9 @@ const columns = columnHelper.columns([
       const selectedMenuId = selectedRows[0]?.original.menu_id;
 
       const isDisabled =
-        selectedMenuId !== undefined && selectedMenuId !== row.original.menu_id;
+        !row.getCanSelect() ||
+        (selectedMenuId !== undefined &&
+          selectedMenuId !== row.original.menu_id);
 
       return (
         <div
@@ -247,16 +423,22 @@ const columns = columnHelper.columns([
   }),
   columnHelper.accessor("status", {
     header: "Status",
-    cell: ({ row }) => (
-      <Badge variant="outline" className="px-1.5 text-muted-foreground">
-        {row.original.status === "Done" ? (
-          <CircleCheckIcon className="fill-green-500 dark:fill-green-400" />
-        ) : (
-          <LoaderIcon />
-        )}
-        {row.original.status}
-      </Badge>
-    ),
+    cell: ({ row }) => {
+      const status = row.original.status;
+      const label = STATUS_LABELS[status] ?? status;
+      return (
+        <Badge variant="outline" className="px-1.5 text-muted-foreground">
+          {status === "completed" ? (
+            <CircleCheckIcon className="fill-green-500 dark:fill-green-400" />
+          ) : status === "waiting_payment" || status === "pending" ? (
+            <ClockIcon />
+          ) : (
+            <LoaderIcon />
+          )}
+          {label}
+        </Badge>
+      );
+    },
   }),
   // columnHelper.display({
   //   id: "accept",
@@ -352,103 +534,13 @@ const columns = columnHelper.columns([
   // }),
   columnHelper.display({
     id: "actions",
-    cell: ({ row, table }) => {
-      const order = row.original;
-      return (
-        <DropdownMenu>
-          <DropdownMenuTrigger
-            render={
-              <Button
-                variant="ghost"
-                className="flex size-8 text-muted-foreground data-[state=open]:bg-muted"
-                size="icon"
-              />
-            }
-          >
-            <EllipsisVerticalIcon />
-            <span className="sr-only">Open menu</span>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="w-40">
-            {order.status === "pending" && (
-              <DropdownMenuItem
-                onClick={async () => {
-                  toast.loading("Sending order to DOBOT...", { id: "dobot-toast" });
-                  try {
-                    const res = await fetch("/api/orders", {
-                      method: "POST",
-                      headers: { "Content-Type": "application/json" },
-                      body: JSON.stringify({ menus: [order] }),
-                    });
-                    const data = await res.json();
-                    if (res.ok && data.success) {
-                      toast.success("Order sent to DOBOT", { id: "dobot-toast" });
-                      (table.options.meta as any)?.refreshData?.();
-                    } else {
-                      toast.error(data.message || "Failed to send to DOBOT", { id: "dobot-toast" });
-                    }
-                  } catch {
-                    toast.error("Network error while connecting to backend", { id: "dobot-toast" });
-                  }
-                }}
-              >
-                Send to DOBOT
-              </DropdownMenuItem>
-            )}
-
-            {order.status === "pending" && (
-              <DropdownMenuItem
-                onClick={async () => {
-                  try {
-                    const res = await fetch("/api/orders/cancel", {
-                      method: "POST",
-                      headers: { "Content-Type": "application/json" },
-                      body: JSON.stringify({ orderUuid: order.uuid }),
-                    });
-                    const data = await res.json();
-                    if (res.ok && data.success) {
-                      toast.success("Order cancelled");
-                      (table.options.meta as any)?.refreshData?.();
-                    } else {
-                      toast.error(data.message || "Failed to cancel order");
-                    }
-                  } catch {
-                    toast.error("Network error while cancelling order");
-                  }
-                }}
-              >
-                Cancel Order
-              </DropdownMenuItem>
-            )}
-
-            {order.status === "pending" && <DropdownMenuSeparator />}
-
-            <DropdownMenuItem
-              variant="destructive"
-              onClick={async (e) => {
-                e.stopPropagation();
-                if (!confirm(`Are you sure you want to delete order for "${order.customer_name || 'Customer'}"?`)) return;
-                try {
-                  const res = await fetch(`/api/orders?uuid=${encodeURIComponent(order.uuid)}`, {
-                    method: "DELETE",
-                  });
-                  const data = await res.json();
-                  if (res.ok && data.success) {
-                    toast.success("Order deleted successfully");
-                    (table.options.meta as any)?.refreshData?.();
-                  } else {
-                    toast.error(data.message || "Failed to delete order");
-                  }
-                } catch {
-                  toast.error("Network error while deleting order");
-                }
-              }}
-            >
-              Delete
-            </DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
-      );
-    },
+    header: () => <div className="w-full text-right">จัดการ</div>,
+    cell: ({ row, table }) => (
+      <OrderActions
+        order={row.original}
+        refresh={(table.options.meta as any)?.refreshData}
+      />
+    ),
   }),
 ]);
 function DraggableRow({
@@ -480,8 +572,10 @@ function DraggableRow({
 }
 export function DataTable({
   data: initialData,
+  category,
 }: {
   data: z.infer<typeof schema>[];
+  category?: string;
 }) {
   const [data, setData] = React.useState(() => initialData);
   React.useEffect(() => {
@@ -521,7 +615,8 @@ export function DataTable({
       pagination,
     },
     getRowId: (row) => row.id.toString(),
-    enableRowSelection: true,
+    enableRowSelection: (row) =>
+      row.original.status === "pending" || row.original.status === "paid",
     onRowSelectionChange: setRowSelection,
     onSortingChange: setSorting,
     onColumnFiltersChange: setColumnFilters,
@@ -546,15 +641,24 @@ export function DataTable({
 
   const [count, setCount] = React.useState<count_data_schema>({
     created: 0,
+    waiting_payment: 0,
     pending: 0,
+    paid: 0,
+    active: 0,
     preparing: 0,
     cancelled: 0,
     completed: 0,
   });
 
+  const withCategory = (path: string) => {
+    if (!category) return path;
+    const separator = path.includes("?") ? "&" : "?";
+    return `${path}${separator}category=${encodeURIComponent(category)}`;
+  };
+
   async function fetchCount() {
     try {
-      const res = await fetch("/api/orders/count", {
+      const res = await fetch(withCategory("/api/orders/count"), {
         cache: "no-store",
       });
 
@@ -578,13 +682,12 @@ export function DataTable({
     setIsLoading(true);
     try {
       if (view === "outline") {
-        const res = await fetch(`/api/orders`);
+        const res = await fetch(withCategory(`/api/orders`));
         if (!res.ok) throw new Error("Failed to fetch");
         const result = await res.json();
-        // Incoming view: show only pending and prepared
-        const filtered = result.filter(
-          (item: any) =>
-            item.status === "pending" || item.status === "prepared",
+        // Incoming view: show every order still waiting on the customer/staff
+        const filtered = result.filter((item: any) =>
+          ["waiting_payment", "pending", "paid"].includes(item.status),
         );
         const transformed = filtered.map((item: any) => ({
           ...item,
@@ -596,9 +699,9 @@ export function DataTable({
       }
       let viewQuery = view;
       if (view == "incoming") {
-        viewQuery = "pending";
+        viewQuery = "active";
       }
-      const res = await fetch(`/api/orders?status=${viewQuery}`);
+      const res = await fetch(withCategory(`/api/orders?status=${viewQuery}`));
       if (!res.ok) throw new Error("Failed to fetch");
       const result = await res.json();
       // Transform data if needed (like you did in parent)
@@ -625,7 +728,7 @@ export function DataTable({
     // const interval = setInterval(fetchDataForView, 2000);
 
     // return () => clearInterval(interval);
-  }, [view]); // Re-fetch when view changes
+  }, [view, category]); // Re-fetch when view or dashboard category changes
 
   // Auto-refresh data every 5 seconds
   React.useEffect(() => {
@@ -635,7 +738,7 @@ export function DataTable({
     }, 5000);
 
     return () => clearInterval(interval);
-  }, [view]);
+  }, [view, category]);
 
   React.useEffect(() => {
     (table.options.meta as any) = {
@@ -664,7 +767,7 @@ export function DataTable({
           Accept: "application/json",
           "Content-Type": "application/json",
         },
-        body: JSON.stringify({ menus: selectedRows }),
+        body: JSON.stringify({ menus: selectedRows, category }),
       });
 
       const data = await res.json();
@@ -757,34 +860,34 @@ export function DataTable({
           </SelectTrigger>
           <SelectContent>
             <SelectGroup>
-              <SelectItem value="incoming">Incoming</SelectItem>
-              <SelectItem value="cancelled">Cancelled</SelectItem>
-              <SelectItem value="preparing">Preparing</SelectItem>
-              <SelectItem value="completed">Completed</SelectItem>
+              <SelectItem value="incoming">ออเดอร์เข้า</SelectItem>
+              <SelectItem value="cancelled">ยกเลิก</SelectItem>
+              <SelectItem value="preparing">กำลังทำ</SelectItem>
+              <SelectItem value="completed">เสร็จ</SelectItem>
             </SelectGroup>
           </SelectContent>
         </Select>
         <TabsList className="hidden **:data-[slot=badge]:size-5 **:data-[slot=badge]:rounded-full **:data-[slot=badge]:bg-muted-foreground/30 **:data-[slot=badge]:px-1 @4xl/main:flex">
           <TabsTrigger value="incoming">
-            Incoming{" "}
-            {count !== null && count.pending !== 0 ? (
-              <Badge variant="secondary">{count.pending}</Badge>
+            ออเดอร์เข้า{" "}
+            {count !== null && count.active !== 0 ? (
+              <Badge variant="secondary">{count.active}</Badge>
             ) : null}
           </TabsTrigger>
           <TabsTrigger value="cancelled">
-            Cancelled{" "}
+            ยกเลิก{" "}
             {count !== null && count.cancelled !== 0 ? (
               <Badge variant="secondary">{count.cancelled}</Badge>
             ) : null}
           </TabsTrigger>
           <TabsTrigger value="preparing">
-            Preparing{" "}
+            กำลังทำ{" "}
             {count !== null && count.preparing !== 0 ? (
               <Badge variant="secondary">{count.preparing}</Badge>
             ) : null}
           </TabsTrigger>
           <TabsTrigger value="completed">
-            Completed{" "}
+            เสร็จ{" "}
             {count !== null && count.completed !== 0 ? (
               <Badge variant="secondary">{count.completed}</Badge>
             ) : null}

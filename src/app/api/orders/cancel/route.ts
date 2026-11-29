@@ -22,10 +22,10 @@ export async function POST(req: Request) {
     );
   }
 
-  if (order.status === "pending") {
+  if (order.status === "pending" || order.status === "waiting_payment") {
     const result = await dbRun(
       "UPDATE orders SET status = ?, description = ? WHERE uuid = ? AND status = ?",
-      ["cancelled", "cancelled by user", orderUuid, "pending"],
+      ["cancelled", "cancelled by user", orderUuid, order.status],
     );
     if (result.changes !== 1) {
       return NextResponse.json({ success: false, message: "Order cannot be cancelled" }, { status: 409 });
