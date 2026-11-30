@@ -143,6 +143,31 @@ export function saveDb() {
   fs.writeFileSync(DB_PATH, buffer);
 }
 
+// Change listeners let the dashboard stream live updates: every mutation
+// notifies subscribers (e.g. an SSE connection) so the UI refreshes instantly.
+type DbChangeListener = () => void;
+const listenerState = globalThis as typeof globalThis & {
+  bartenderDbListeners?: Set<DbChangeListener>;
+};
+const changeListeners = (listenerState.bartenderDbListeners ??= new Set());
+
+export function onDbChange(listener: DbChangeListener): () => void {
+  changeListeners.add(listener);
+  return () => {
+    changeListeners.delete(listener);
+  };
+}
+
+function notifyDbChange() {
+  for (const listener of [...changeListeners]) {
+    try {
+      listener();
+    } catch (error) {
+      console.error("[db] change listener failed:", error);
+    }
+  }
+}
+
 export async function dbAll(sql: string, params: any[] = []): Promise<any[]> {
   const database = await initDb();
   const stmt = database.prepare(sql);
@@ -172,5 +197,6 @@ export async function dbRun(
   const lastInsertRowid = database.exec("SELECT last_insert_rowid()")[0]
     ?.values[0]?.[0] as number;
   saveDb();
+  notifyDbChange();
   return { changes, lastInsertRowid };
 }

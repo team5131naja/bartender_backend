@@ -739,7 +739,34 @@ export function DataTable({
     // return () => clearInterval(interval);
   }, [view, category]); // Re-fetch when view or dashboard category changes
 
-  // Auto-refresh data every 5 seconds
+  // Live updates: the server pushes a "sync" event on every change, so status
+  // and items update within milliseconds. Polling remains only as a fallback
+  // in case the stream drops.
+  React.useEffect(() => {
+    if (typeof EventSource === "undefined") return;
+
+    const source = new EventSource(withCategory("/api/orders/stream"));
+    let debounce: number | null = null;
+    const refresh = () => {
+      if (debounce !== null) window.clearTimeout(debounce);
+      debounce = window.setTimeout(() => {
+        debounce = null;
+        fetchDataForView();
+        fetchCount();
+      }, 50);
+    };
+
+    source.addEventListener("sync", refresh);
+    // EventSource reconnects on its own after errors.
+
+    return () => {
+      if (debounce !== null) window.clearTimeout(debounce);
+      source.close();
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [view, category]);
+
+  // Fallback auto-refresh if the live stream is unavailable
   React.useEffect(() => {
     const interval = setInterval(() => {
       fetchDataForView();
@@ -747,6 +774,7 @@ export function DataTable({
     }, 5000);
 
     return () => clearInterval(interval);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [view, category]);
 
   React.useEffect(() => {

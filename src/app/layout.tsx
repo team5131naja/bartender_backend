@@ -4,6 +4,7 @@ import "./globals.css";
 import { cn } from "@/lib/utils";
 import { ThemeProvider } from "@/components/theme-provider";
 import { TooltipProvider } from "@/components/ui/tooltip";
+import { ContextMenuGuard } from "@/components/context-menu-guard";
 import localFont from "next/font/local";
 
 const outfitHeading = Outfit({
@@ -83,7 +84,9 @@ export default function RootLayout({
           disableTransitionOnChange
           enableSystem
         >
-          <TooltipProvider>{children}</TooltipProvider>
+          <TooltipProvider>
+            <ContextMenuGuard>{children}</ContextMenuGuard>
+          </TooltipProvider>
           <Toaster />
         </ThemeProvider>
       </body>

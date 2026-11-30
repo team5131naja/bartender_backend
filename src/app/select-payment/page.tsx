@@ -101,7 +101,7 @@ export default function SelectPaymentPage() {
   }
 
   return (
-    <main className="flex min-h-screen flex-col items-center bg-zinc-100 px-6 pt-40">
+    <main className="flex min-h-screen flex-col items-center bg-zinc-100 px-6 pt-40" onContextMenu={(e) => e.preventDefault()}>
       <div className="my-20 max-w-3xl w-full">
         <h2 className="text-center text-7xl font-bold text-black font-noto-sans-thai mb-6">
           เลือกวิธีการชำระเงิน

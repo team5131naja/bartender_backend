@@ -2,11 +2,19 @@
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
 
-html,
-body,
-* {
+/* Kiosk screens (/cocktails, /cha-chak): no cursor, no text selection.
+   The dashboard and other staff pages keep the normal cursor. */
+.kiosk-page,
+.kiosk-page * {
   cursor: none !important;
   user-select: none;
+}
+
+img {
+  -webkit-user-drag: none;
+  -khtml-user-drag: none;
+  -moz-user-drag: none;
+  -o-user-drag: none;
 }
 
 @custom-variant dark (&:is(.dark *));
