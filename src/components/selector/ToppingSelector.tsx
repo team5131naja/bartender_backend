@@ -3,7 +3,7 @@
 import { playSynthTap } from "@/lib/playSynthTap";
 import { useState } from "react";
 
-const SCALE_OPTIONS = ["ไม่ใส่", "บุก +5฿"] as const;
+const SCALE_OPTIONS = ["ไม่ใส่", "บุก +10฿"] as const;
 export type ScaleOption = (typeof SCALE_OPTIONS)[number];
 
 export function ToppingSelector({

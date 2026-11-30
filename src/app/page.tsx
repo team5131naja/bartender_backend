@@ -277,7 +277,7 @@ export default function Home() {
               <div className="p-6 sm:p-7 flex flex-col flex-1 justify-between">
                 <div>
                   <span className="inline-block text-[11px] font-semibold uppercase tracking-wider px-2.5 py-1 rounded-full bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300">
-                    11 Formulas
+                    10 Formulas
                   </span>
                   <h2 className="mt-3 text-2xl font-bold text-black dark:text-white group-hover:text-zinc-600 dark:group-hover:text-zinc-300 transition-colors">
                     Craft Cocktails & Mocktails

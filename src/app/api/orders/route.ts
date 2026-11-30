@@ -56,7 +56,8 @@ export async function GET(request: Request) {
      FROM orders 
      JOIN customers ON orders.customer_id = customers.uuid 
      JOIN menus ON orders.menu_id = menus.id
-     WHERE ${statusFilter}`,
+     WHERE ${statusFilter}
+     ORDER BY orders.id DESC`,
         params,
       );
       return NextResponse.json(orders);
@@ -66,7 +67,8 @@ export async function GET(request: Request) {
     const orders = await dbAll(
       `SELECT orders.* FROM orders
        JOIN menus ON orders.menu_id = menus.id
-       WHERE orders.menu_id IS NOT NULL${category ? " AND menus.category = ?" : ""}`,
+       WHERE orders.menu_id IS NOT NULL${category ? " AND menus.category = ?" : ""}
+       ORDER BY orders.id DESC`,
       category ? [category] : [],
     );
     return NextResponse.json(orders);

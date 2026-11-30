@@ -155,6 +155,41 @@ test("checkout creates an order in the waiting-payment state", async () => {
   assert.equal(orderInsert[3], "waiting_payment");
 });
 
+test("a multi-glass checkout splits into one order per glass with one customer", async () => {
+  const customerInserts = [];
+  const orderInserts = [];
+  const db = {
+    dbGet: async () => ({ id: 12 }),
+    dbRun: async (sql, params) => {
+      if (sql.startsWith("INSERT INTO customers")) customerInserts.push(params);
+      if (sql.startsWith("INSERT INTO orders")) orderInserts.push(params);
+      return { changes: 1, lastInsertRowid: 1 };
+    },
+  };
+  const checkout = loadSource("src/app/api/orders/checkout/route.ts", {
+    "@/lib/db": db,
+  });
+  const response = await checkout.POST(request("POST", {
+    menuId: 12, customerName: "Test", description: "ชาชัก • 49฿", count: 3,
+  }));
+  assert.equal(response.status, 200);
+  const body = await response.json();
+  assert.equal(body.data.status, "waiting_payment");
+  assert.equal(body.data.orderUuids.length, 3);
+  // Every glass shares the same customer so the name applies to all of them.
+  assert.equal(customerInserts.length, 1);
+  assert.equal(orderInserts.length, 3);
+  for (const insert of orderInserts) {
+    assert.equal(insert[2], customerInserts[0][0]);
+    assert.equal(insert[3], "waiting_payment");
+  }
+  assert.deepEqual(orderInserts.map((insert) => insert[4]), [
+    "ชาชัก • 49฿ • แก้วที่ 1/3",
+    "ชาชัก • 49฿ • แก้วที่ 2/3",
+    "ชาชัก • 49฿ • แก้วที่ 3/3",
+  ]);
+});
+
 test("payment confirmation moves an unpaid order to paid once", async () => {
   const orders = new Map([["a", { uuid: "a", status: "waiting_payment" }]]);
   const db = {
@@ -175,6 +210,34 @@ test("payment confirmation moves an unpaid order to paid once", async () => {
   assert.equal((await pay.POST(request("POST", body))).status, 200);
   assert.equal(orders.get("a").status, "paid");
   assert.equal((await pay.POST(request("POST", body))).status, 200);
+});
+
+test("the customer can attach a name only while the order is unpaid", async () => {
+  const customers = new Map([["cust", "ลูกค้า"]]);
+  const orders = new Map([
+    ["a", { uuid: "a", status: "waiting_payment", customer_id: "cust" }],
+  ]);
+  const db = {
+    dbGet: async (_sql, params) => orders.get(params[0]) ?? null,
+    dbRun: async (sql, [name, uuid]) => {
+      if (sql.startsWith("UPDATE customers")) customers.set(uuid, name);
+      return { changes: 1 };
+    },
+  };
+  const route = loadSource("src/app/api/orders/name/route.ts", {
+    "@/lib/db": db,
+  });
+
+  assert.equal((await route.POST(request("POST", {
+    orderUuid: "a", customerName: "Ann",
+  }))).status, 200);
+  assert.equal(customers.get("cust"), "Ann");
+
+  orders.get("a").status = "paid";
+  assert.equal((await route.POST(request("POST", {
+    orderUuid: "a", customerName: "Bob",
+  }))).status, 409);
+  assert.equal(customers.get("cust"), "Ann");
 });
 
 test("retrying a partially failed batch does not resend its successful orders", async () => {

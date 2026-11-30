@@ -1,13 +1,13 @@
 import { NextResponse } from "next/server";
 import generatePayload from "promptpay-qr";
+import { CHA_CHAK_BASE_PRICE, COCKTAIL_UNIT_PRICE } from "@/lib/pricing";
 
-const BASE_TEA_PRICE = 49; // ราคาชาชักเริ่มต้น (ปรับตามราคาจริงของร้าน)
-const SHOP_PROMPTPAY_ID = "0832014792"; // เบอร์พร้อมเพย์หรือเลขบัตรประชาชนร้าน
+const SHOP_PROMPTPAY_ID = "0955127247"; // เบอร์พร้อมเพย์หรือเลขบัตรประชาชนร้าน
 
 const SWEET_PRICES: Record<string, number> = {
-  "50%": 0,
+  "75%": 0,
   "100%": 0,
-  "150%": 0,
+  "125%": 0,
 };
 
 const DONATE_PRICES: Record<string, number> = {
@@ -18,39 +18,56 @@ const DONATE_PRICES: Record<string, number> = {
 
 const TOPPING_PRICES: Record<string, number> = {
   "ไม่ใส่": 0,
-  "บุก +5฿": 5,
+  "บุก +10฿": 10,
 };
 
 export async function POST(request: Request) {
   try {
     const body = await request.json();
-    const { sweet, donate, topping, count } = body as {
+    const { category, sweet, donate, topping, count } = body as {
+      category?: string;
       sweet?: string;
       donate?: string;
       topping?: string;
       count?: number;
     };
 
-    if (
-      !sweet ||
-      !donate ||
-      !topping ||
-      !count ||
-      !(sweet in SWEET_PRICES) ||
-      !(donate in DONATE_PRICES) ||
-      !(topping in TOPPING_PRICES)
-    ) {
+    if (!count || !Number.isInteger(count) || count < 1 || count > 99) {
       return NextResponse.json(
         { error: "Invalid order options" },
-        { status: 400 }
+        { status: 400 },
       );
     }
 
-    const basePrice = BASE_TEA_PRICE;
-    const sweetPrice = SWEET_PRICES[sweet];
-    const donatePrice = DONATE_PRICES[donate];
-    const toppingPrice = TOPPING_PRICES[topping];
-    const totalPrice = ((basePrice + sweetPrice + toppingPrice) * count) + donatePrice;
+    // Cocktails have a flat price and no add-on options.
+    const isCocktail = category === "cocktail";
+    const basePrice = isCocktail ? COCKTAIL_UNIT_PRICE : CHA_CHAK_BASE_PRICE;
+    let sweetPrice = 0;
+    let donatePrice = 0;
+    let toppingPrice = 0;
+
+    if (!isCocktail) {
+      if (
+        !sweet ||
+        !donate ||
+        !topping ||
+        !(sweet in SWEET_PRICES) ||
+        !(donate in DONATE_PRICES) ||
+        !(topping in TOPPING_PRICES)
+      ) {
+        return NextResponse.json(
+          { error: "Invalid order options" },
+          { status: 400 },
+        );
+      }
+
+      sweetPrice = SWEET_PRICES[sweet];
+      donatePrice = DONATE_PRICES[donate];
+      toppingPrice = TOPPING_PRICES[topping];
+    }
+
+    const totalPrice =
+      (basePrice + sweetPrice + toppingPrice) * count + donatePrice;
 
     const qrPayload = generatePayload(SHOP_PROMPTPAY_ID, {
       amount: totalPrice,
@@ -70,7 +87,7 @@ export async function POST(request: Request) {
   } catch {
     return NextResponse.json(
       { error: "Failed to calculate order price" },
-      { status: 500 }
+      { status: 500 },
     );
   }
 }

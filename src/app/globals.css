@@ -2,12 +2,12 @@
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
 
-/* html,
+html,
 body,
 * {
   cursor: none !important;
   user-select: none;
-} */
+}
 
 @custom-variant dark (&:is(.dark *));
 
@@ -157,4 +157,15 @@ button[aria-label="Shift"] {
 button[aria-label="Shift"][class*="Key_active__"] {
   background-color: oklch(44.2% 0.017 285.786) !important;
   color: #ffffff !important;
+}
+/* Bigger keys for the kiosk name keyboard (scales with the screen) */
+.vk-keyboard .vk-key-lg {
+  font-size: clamp(1.15rem, 2.6vh, 1.85rem);
+  font-weight: 600;
+}
+
+.vk-keyboard button[aria-label="Backspace"],
+.vk-keyboard button[aria-label="Shift"],
+.vk-keyboard button[aria-label="Enter"] {
+  font-size: clamp(1rem, 2.2vh, 1.55rem);
 }

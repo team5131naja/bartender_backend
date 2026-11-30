@@ -62,14 +62,6 @@ import {
   DrawerTitle,
   DrawerTrigger,
 } from "@/components/ui/drawer";
-import {
-  DropdownMenu,
-  DropdownMenuCheckboxItem,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
@@ -94,7 +86,6 @@ import {
   GripVerticalIcon,
   CircleCheckIcon,
   LoaderIcon,
-  EllipsisVerticalIcon,
   Columns3Icon,
   ChevronDownIcon,
   PlusIcon,
@@ -138,6 +129,15 @@ export const schema = z.object({
   customer_name: z.string(),
   created_at: z.string(),
 });
+
+// Format "2026-11-30 06:00:38" → "30 พ.ย. 14:32" style short time label.
+function formatOrderTime(createdAt: string): string {
+  if (!createdAt) return "";
+  const match = createdAt.match(/(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})/);
+  if (!match) return createdAt;
+  const [, , , , hour, minute] = match;
+  return `${hour}:${minute}`;
+}
 
 export type count_data_schema = z.infer<typeof count_data_schema>;
 
@@ -411,13 +411,22 @@ const columns = columnHelper.columns([
     },
     enableHiding: false,
   }),
+  columnHelper.accessor("created_at", {
+    header: "เวลาที่สั่ง",
+    cell: ({ row }) => (
+      <p className="whitespace-nowrap text-muted-foreground">
+        {formatOrderTime(row.original.created_at)}
+      </p>
+    ),
+    enableSorting: true,
+  }),
   columnHelper.accessor("description", {
     header: "Description",
     cell: ({ row }) => (
-      <div className="w-32">
-        <Badge variant="outline" className="px-1.5 text-muted-foreground">
+      <div className="w-72">
+        <p className="whitespace-normal text-sm leading-relaxed text-foreground">
           {row.original.description}
-        </Badge>
+        </p>
       </div>
     ),
   }),

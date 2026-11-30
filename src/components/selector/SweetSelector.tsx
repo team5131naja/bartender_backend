@@ -4,9 +4,9 @@ import { playSynthTap } from "@/lib/playSynthTap";
 import { useState } from "react";
 
 const SCALE_OPTIONS = [
-  { value: "50%", label: "น้อย" },
+  { value: "75%", label: "น้อย" },
   { value: "100%", label: "ปกติ" },
-  { value: "150%", label: "มาก" },
+  { value: "125%", label: "มาก" },
 ] as const;
 
 export type ScaleOption = (typeof SCALE_OPTIONS)[number]["value"];

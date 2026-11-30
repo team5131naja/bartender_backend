@@ -4,7 +4,12 @@ import { Suspense, useEffect, useState } from "react";
 import { QRCodeSVG } from "qrcode.react";
 import { useSearchParams } from "next/navigation";
 import { useRouter } from "next/navigation";
-// import { TeaOrder } from "../cha-chak/page";
+import {
+  clearCheckoutSession,
+  readCheckoutDraft,
+  type CheckoutDraft,
+} from "@/lib/checkout";
+import { BackButton } from "@/components/back-button";
 
 interface PriceResponse {
   breakdown: {
@@ -16,12 +21,6 @@ interface PriceResponse {
   totalPrice: number;
   qrPayload: string;
 }
-
-const SWEET_LABELS: Record<string, string> = {
-  "50%": "หวานน้อย (50%)",
-  "100%": "หวานปกติ (100%)",
-  "150%": "หวานมาก (150%)",
-};
 
 export default function PaymentPage() {
   return (
@@ -40,34 +39,41 @@ export default function PaymentPage() {
 function PaymentPageContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const [draft, setDraft] = useState<any | null>(null);
+  const [draft, setDraft] = useState<CheckoutDraft | null>(null);
   const [priceData, setPriceData] = useState<PriceResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [showSuccess, setShowSuccess] = useState(false);
 
   const type = searchParams.get("type");
 
   useEffect(() => {
-    const raw = sessionStorage.getItem("tea_order");
-    if (!raw) {
+    const parsed = readCheckoutDraft();
+    if (!parsed) {
       setError("ไม่พบข้อมูลรายการสั่งซื้อ");
       return;
     }
 
-    const parsed: any = JSON.parse(raw);
     setDraft(parsed);
 
     const fetchPrice = async () => {
       try {
+        // Cocktails have a flat price with no add-on options.
+        const priceBody =
+          parsed.category === "cocktail"
+            ? { category: "cocktail", count: parsed.count }
+            : {
+                category: "cha_chak",
+                sweet: parsed.sweet,
+                donate: parsed.donate,
+                topping: parsed.topping,
+                count: parsed.count,
+              };
+
         const res = await fetch("/api/orders/price", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            sweet: parsed.sweet,
-            donate: parsed.donate,
-            topping: parsed.topping,
-            count: parsed.count,
-          }),
+          body: JSON.stringify(priceBody),
         });
 
         if (!res.ok) {
@@ -84,23 +90,44 @@ function PaymentPageContent() {
     fetchPrice();
   }, []);
 
+  // Show the "order placed" confirmation briefly, then return to the menu so
+  // the next customer can order right away.
+  useEffect(() => {
+    if (!showSuccess) return;
+    const destination = draft?.category === "cocktail" ? "/cocktails" : "/cha-chak";
+    const timer = window.setTimeout(() => router.push(destination), 2000);
+    return () => window.clearTimeout(timer);
+  }, [showSuccess, router, draft?.category]);
+
   function handleConfirmPayment() {
     if (isSubmitting) return;
 
     setIsSubmitting(true);
 
     // The order stays in "waiting_payment". Staff confirms the money on the
-    // dashboard; the customer is free to place the next order right away.
+    // dashboard; the customer sees a short confirmation and then returns to
+    // the menu to order again.
     localStorage.removeItem("orderUuid");
-    sessionStorage.removeItem("checkoutOrderUuid");
-    sessionStorage.removeItem("tea_order");
-    router.push("/cha-chak");
+    clearCheckoutSession();
+    setShowSuccess(true);
   }
 
   if (error) {
     return (
       <main className="flex min-h-screen items-center justify-center p-6">
         <p className="text-rose-600">{error}</p>
+      </main>
+    );
+  }
+
+  if (showSuccess) {
+    return (
+      <main className="flex font-noto-sans-thai min-h-screen flex-col items-center justify-center gap-6 bg-zinc-100 px-6">
+        <div className="flex h-28 w-28 items-center justify-center rounded-full bg-green-100">
+          <span className="text-6xl font-bold text-green-600">✓</span>
+        </div>
+        <h1 className="text-6xl font-bold text-black">สั่งแล้ว</h1>
+        <p className="text-2xl text-zinc-500">กำลังกลับไปหน้าสั่ง...</p>
       </main>
     );
   }
@@ -125,7 +152,7 @@ function PaymentPageContent() {
         <div className="mt-60 w-full flex items-center justify-between max-w-6xl">
           <div>
             <h1 className="text-center text-7xl font-bold text-black font-noto-sans-thai mb-20">
-              จ่ายด้วยเงินสด
+              สแกนจ่ายด้วย PromptPay
             </h1>
 
             <p className="text-center text-9xl font-bold text-black font-noto-sans-thai mb-20">
@@ -144,15 +171,7 @@ function PaymentPageContent() {
         </div>
 
         <div className="mt-auto p-10 w-full flex items-center justify-between">
-          <button
-            type="button"
-            onClick={() => {
-              router.back();
-            }}
-            className="font-kanit cursor-pointer text-3xl rounded-full bg-black px-10 py-4 text-white shadow hover:bg-taupe-600"
-          >
-            ย้อนกลับ
-          </button>
+          <BackButton onClick={() => router.back()} />
 
           <button
             className="bg-[#b2bb1e] text-white drop-shadow-sm rounded-full font-medium px-10 py-4 text-3xl max-w-md transition-all duration-150 ease-out hover:-translate-y-1 hover:drop-shadow-md active:translate-y-0 active:scale-[0.97] active:bg-black/70 active:drop-shadow-xs disabled:cursor-not-allowed disabled:opacity-50"
@@ -180,15 +199,7 @@ function PaymentPageContent() {
         </div>
 
         <div className="mt-auto p-10 w-full flex items-center justify-between">
-          <button
-            type="button"
-            onClick={() => {
-              router.back();
-            }}
-            className="font-kanit cursor-pointer text-3xl rounded-full bg-black px-10 py-4 text-white shadow hover:bg-taupe-600"
-          >
-            ย้อนกลับ
-          </button>
+          <BackButton onClick={() => router.back()} />
 
           <button
             className="bg-[#b2bb1e] text-white drop-shadow-sm rounded-full font-medium px-10 py-4 text-3xl max-w-md transition-all duration-150 ease-out hover:-translate-y-1 hover:drop-shadow-md active:translate-y-0 active:scale-[0.97] active:bg-black/70 active:drop-shadow-xs disabled:cursor-not-allowed disabled:opacity-50"
@@ -224,9 +235,7 @@ function PaymentPageContent() {
       {/* Order Summary */}
       <div className="w-full font-kanit max-w-lg rounded-2xl">
         <div className="flex flex-col justify-center items-center text-base font-bold text-black">
-          <p className="text-4xl text-taupe-600">
-            ชาชัก สูตรหวาน {draft.sweet}
-          </p>
+          <p className="text-4xl text-taupe-600">{draft.menuName}</p>
           <span className="text-6xl text-[#b2bb1e]">
             ฿{priceData.totalPrice.toFixed(2)}
           </span>

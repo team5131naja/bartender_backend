@@ -17,25 +17,21 @@ import {
 } from "@/components/selector/DonateSelector";
 import { useRouter } from "next/navigation";
 import { playSynthTap } from "@/lib/playSynthTap";
+import { CHA_CHAK_BASE_PRICE } from "@/lib/pricing";
+import {
+  CHECKOUT_NAME_KEY,
+  saveCheckoutDraft,
+  type ChaChakCheckoutDraft,
+} from "@/lib/checkout";
 
 const CHA_CHAK_MENU_ID = 12;
-
-export type TeaOrder = {
-  customerName: string;
-  sweet: SweetScaleOption;
-  topping: ToppingScaleOption;
-  donate: DonateScaleOption;
-  count: number;
-};
 
 export default function ChaChakPage() {
   const router = useRouter();
 
   const [loading, setLoading] = useState(true);
 
-  const [isSubmitting, setIsSubmitting] = useState(false);
-
-  const [price, setPrice] = useState<number>(49);
+  const [price, setPrice] = useState<number>(CHA_CHAK_BASE_PRICE);
   const [orderCount, setOrderCount] = useState<number>(1);
   const [sweet, setSweet] = useState<SweetScaleOption>("100%");
   const [topping, setTopping] = useState<ToppingScaleOption>("ไม่ใส่");
@@ -62,6 +58,7 @@ export default function ChaChakPage() {
         // The kiosk always returns to the menu after an order is placed, so it
         // never blocks the customer on an order-status screen.
         localStorage.removeItem("orderUuid");
+        sessionStorage.removeItem(CHECKOUT_NAME_KEY);
 
         const menuRes = await fetch("/api/menu?category=cha_chak", {
           signal: AbortSignal.timeout(15000),
@@ -84,55 +81,38 @@ export default function ChaChakPage() {
   }, []);
 
   useEffect(() => {
-    let price = 49 * orderCount;
+    let price = CHA_CHAK_BASE_PRICE * orderCount;
 
-    if (topping == "บุก +5฿") {
-      price += 5 * orderCount;
+    if (topping == "บุก +10฿") {
+      price += 10 * orderCount;
     }
 
     price += Number(donate.replace(/[^\d]/g, "")) || 0;
     setPrice(price);
   }, [sweet, topping, donate, orderCount]);
 
-  async function handleNextPay() {
-    if (isSubmitting) return;
-    setIsSubmitting(true);
-
-    const draft: TeaOrder = {
+  // The order is NOT created in the database yet — the customer must enter
+  // their name first. This only saves a draft for the payment screens.
+  function handleNextPay() {
+    // One order per glass: the dashboard (and DOBOT) handles one drink at a
+    // time, but every glass stays attached to the same customer.
+    const unitPrice =
+      CHA_CHAK_BASE_PRICE + (topping == "บุก +10฿" ? 10 : 0);
+    const draft: ChaChakCheckoutDraft = {
+      category: "cha_chak",
+      menuId: CHA_CHAK_MENU_ID,
+      menuName: "ชาชัก",
       customerName: "ลูกค้า",
       sweet: sweet,
       topping: topping,
       donate: donate,
       count: orderCount,
+      totalPrice: price,
+      description: `หวาน ${sweet} • ${topping} • โดเนท ${donate} • ${unitPrice}฿`,
     };
 
-    sessionStorage.setItem("tea_order", JSON.stringify(draft));
-
-    try {
-      const res = await fetch("/api/orders/checkout", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          orderUuid: sessionStorage.getItem("checkoutOrderUuid"),
-          menuId: CHA_CHAK_MENU_ID,
-          customerName: draft.customerName,
-          description: `หวาน ${sweet} • ${topping} • โดเนท ${donate} • ${orderCount} แก้ว • ${price}฿`,
-        }),
-      });
-      const data = await res.json();
-      if (!res.ok || !data.success) {
-        throw new Error(data.message || "Failed to create order");
-      }
-      sessionStorage.setItem("checkoutOrderUuid", data.data.orderUuid);
-      router.push("/select-payment");
-    } catch {
-      setStatusPopup({
-        status: "cancelled",
-        message: "ไม่สามารถสร้างออเดอร์ได้ กรุณาลองใหม่อีกครั้ง",
-      });
-    } finally {
-      setIsSubmitting(false);
-    }
+    saveCheckoutDraft(draft);
+    router.push("/select-payment");
   }
 
   function renderPage() {
@@ -184,7 +164,7 @@ export default function ChaChakPage() {
             <div className="w-full">
               <div className="flex justify-center -translate-y-1/2">
                 <h1 className="font-noto-sans-thai font-semibold text-gray-950 tracking-tight text-6xl">
-                  (ชา)ชักมั้ย 49฿
+                  (ชา)ชักมั้ย {CHA_CHAK_BASE_PRICE}฿
                 </h1>
               </div>
 
@@ -251,18 +231,13 @@ export default function ChaChakPage() {
             </div>
             <button
               type="button"
-              disabled={isSubmitting}
               onClick={() => {
                 handleNextPay();
                 playSynthTap();
               }}
-              className="font-kanit cursor-pointer w-62 text-2xl rounded-full bg-black px-10 py-6 text-white shadow active:bg-taupe-600 disabled:cursor-not-allowed disabled:opacity-50"
+              className="font-kanit cursor-pointer w-62 text-2xl rounded-full bg-black px-10 py-6 text-white shadow active:bg-taupe-600"
             >
-              {isSubmitting ? "กำลังสร้างออเดอร์..." : (
-                <>
-                  ซื้อเลย <span>{price}฿</span>
-                </>
-              )}
+              ซื้อเลย <span>{price}฿</span>
             </button>
           </div>
         </main>

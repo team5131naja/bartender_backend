@@ -1,5 +1,8 @@
 import { RefObject, useEffect, useRef, useState } from "react";
+import type { CSSProperties } from "react";
 import { createLayout, VirtualKeyboard } from "@usefy/virtual-keyboard";
+import "@usefy/virtual-keyboard/styles.css";
+import { playSynthTap } from "@/lib/playSynthTap";
 
 const lettersOnly = createLayout({
   name: "letters",
@@ -26,9 +29,14 @@ const lettersOnly = createLayout({
 
 interface MyVirtualKeyboardProps {
   inputRef: RefObject<HTMLInputElement | null>;
+  // Fired when the customer taps the Enter key — used to confirm the form.
+  onEnter?: () => void;
 }
 
-export function MyVirtualKeyboard({ inputRef }: MyVirtualKeyboardProps) {
+export function MyVirtualKeyboard({
+  inputRef,
+  onEnter,
+}: MyVirtualKeyboardProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const timerRef = useRef<number | null>(null);
 
@@ -63,15 +71,32 @@ export function MyVirtualKeyboard({ inputRef }: MyVirtualKeyboardProps) {
   };
 
   return (
-    <div ref={containerRef}>
+    <div ref={containerRef} className="vk-keyboard w-full">
       <VirtualKeyboard
         theme="light"
         inputRef={inputRef}
         layouts={[lettersOnly]}
+        maxLength={20}
+        style={
+          {
+            "--usefy-vk-key-min-size": "clamp(40px, 6.4vh, 88px)",
+            "--usefy-vk-gap": "clamp(6px, 1vh, 12px)",
+            "--usefy-vk-radius": "18px",
+            "--usefy-vk-key-bg": "#ffffff",
+            "--usefy-vk-key-border": "#e4e4e7",
+            "--usefy-vk-key-active-bg": "#e4e4e7",
+            "--usefy-vk-modifier-bg": "#e4e4e7",
+            "--usefy-vk-accent": "#b2bb1e",
+            "--usefy-vk-modifier-active-bg": "#b2bb1e",
+          } as CSSProperties
+        }
+        classNames={{ key: "vk-key-lg" }}
         onKeyPress={(key) => {
           if (key?.action === "enter" || key?.key === "Enter") {
             highlightEnter();
+            onEnter?.();
           }
+          playSynthTap()
         }}
       />
     </div>
