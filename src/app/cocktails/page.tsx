@@ -223,7 +223,7 @@ export default function CocktailsPage() {
   }
 
   return (
-    <div className="kiosk-page">
+    <>
       {renderPage()}
       <StatusPopup
         open={!!statusPopup}
@@ -231,6 +231,6 @@ export default function CocktailsPage() {
         status={statusPopup?.status ?? "pending"}
         message={statusPopup?.message ?? ""}
       />
-    </div>
+    </>
   );
 }

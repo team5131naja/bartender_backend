@@ -4,7 +4,7 @@ import "./globals.css";
 import { cn } from "@/lib/utils";
 import { ThemeProvider } from "@/components/theme-provider";
 import { TooltipProvider } from "@/components/ui/tooltip";
-import { ContextMenuGuard } from "@/components/context-menu-guard";
+import { KioskMode } from "@/components/kiosk-mode";
 import localFont from "next/font/local";
 
 const outfitHeading = Outfit({
@@ -85,7 +85,7 @@ export default function RootLayout({
           enableSystem
         >
           <TooltipProvider>
-            <ContextMenuGuard>{children}</ContextMenuGuard>
+            <KioskMode>{children}</KioskMode>
           </TooltipProvider>
           <Toaster />
         </ThemeProvider>

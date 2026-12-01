@@ -245,7 +245,7 @@ export default function ChaChakPage() {
     );
   }
   return (
-    <div className="kiosk-page">
+    <>
       {renderPage()}
       <StatusPopup
         open={!!statusPopup}
@@ -253,6 +253,6 @@ export default function ChaChakPage() {
         status={statusPopup?.status ?? "pending"}
         message={statusPopup?.message ?? ""}
       />
-    </div>
+    </>
   );
 }

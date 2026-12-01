@@ -101,7 +101,7 @@ export default function SelectPaymentPage() {
   }
 
   return (
-    <main className="flex min-h-screen flex-col items-center bg-zinc-100 px-6 pt-40" onContextMenu={(e) => e.preventDefault()}>
+    <main className="flex min-h-screen flex-col items-center bg-zinc-100 px-6 pt-40 **:cursor-none **:select-none" onContextMenu={(e) => e.preventDefault()}>
       <div className="my-20 max-w-3xl w-full">
         <h2 className="text-center text-7xl font-bold text-black font-noto-sans-thai mb-6">
           เลือกวิธีการชำระเงิน
@@ -130,7 +130,7 @@ export default function SelectPaymentPage() {
           <button
             type="button"
             onClick={() => choosePayment("cash")}
-            className="flex w-full flex-col items-center justify-start gap-6 rounded-2xl bg-white p-6 text-black drop-shadow-sm transition-all duration-150 ease-out hover:-translate-y-1 hover:drop-shadow-md active:translate-y-0 active:scale-[0.97] active:bg-zinc-50 active:drop-shadow-xs"
+            className="flex w-full **:cursor-none **:select-none flex-col items-center justify-start gap-6 rounded-2xl bg-white p-6 text-black drop-shadow-sm transition-all duration-150 ease-out hover:-translate-y-1 hover:drop-shadow-md active:translate-y-0 active:scale-[0.97] active:bg-zinc-50 active:drop-shadow-xs"
           >
             <span className="flex items-center gap-3 font-noto-sans-thai text-2xl font-medium">
               <img
